@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Code Scanner & Excel Updater</title>
+    <script src="[unpkg.com](https://unpkg.com/xlsx/dist/xlsx.full.min.js)"></script>
+    <script src="[unpkg.com](https://unpkg.com/html5-qrcode)"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #ff8c00 0%, #ff6b00 50%, #e65c00 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+            font-size: 2rem;
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.15);
+        }
+
+        .step-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .step-number {
+            background: #ff6b00;
+            color: white;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .step-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .upload-zone {
+            border: 2px dashed #ff8c00;
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: #fff8f0;
+        }
+
+        .upload-zone:hover {
+            border-color: #ff6b00;
+            background: #fff0e0;
+        }
+
+        .upload-zone.has-file {
+            border-color: #28a745;
+            background: #f0fff4;
+        }
+
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 12px;
+        }
+
+        .upload-text {
+            color: #666;
+            margin-bottom: 8px;
+        }
+
+        .upload-hint {
+            font-size: 0.85rem;
+            color: #999;
+        }
+
+        #file-input {
+            display: none;
+        }
+
+        .file-info {
+            margin-top: 12px;
+            padding: 12px;
+            background: #e8f5e9;
+            border-radius: 8px;
+            color: #2e7d32;
+            display: none;
+        }
+
+        .file-info.visible {
+            display: block;
+        }
+
+        .scanner-container {
+            position: relative;
+        }
+
+        .scanner-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255,255,255,0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            z-index: 10;
+        }
+
+        .scanner-overlay.hidden {
+            display: none;
+        }
+
+        .overlay-message {
+            text-align: center;
+            color: #666;
+        }
+
+        .overlay-message .icon {
+            font-size: 48px;
+            margin-bottom: 12px;
+        }
+
+        #qr-reader {
+            width: 100%;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        #qr-reader video {
+            border-radius: 12px;
+        }
+
+        .scanner-buttons {
+            display: flex;
+            gap: 12px;
+            margin-top: 16px;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 14px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background: #ff6b00;
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: #e65c00;
+            transform: translateY(-2px);
+        }
+
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: #e0e0e0;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .modal-overlay.visible {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            width: 90%;
+            max-width: 500px;
+            max-height: 80vh;
+            overflow-y: auto;
+            transform: scale(0.9);
+            transition: all 0.3s ease;
+        }
+
+        .modal-overlay.visible .modal {
+            transform: scale(1);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .modal-close {
+            background: none;
+            border: none;
+            font-size: 24px;
+            cursor: pointer;
+            color: #666;
+        }
+
+        .modal-body {
+            margin-bottom: 20px;
+        }
+
+        .data-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid #eee;
+        }
+
+        .data-label {
+            font-weight: 500;
+            color: #666;
+        }
+
+        .data-value {
+            color: #333;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 12px;
+        }
+
+        .btn-read {
+            background: #2196f3;
+            color: white;
+        }
+
+        .btn-read:hover {
+            background: #1976d2;
+        }
+
+        .btn-update {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-update:hover {
+            background: #218838;
+        }
+
+        /* Update Form */
+        .update-form {
+            display: none;
+        }
+
+        .update-form.visible {
+            display: block;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 500;
+            color: #333;
+        }
+
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 1rem;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #ff6b00;
+        }
+
+        /* Toast Notification */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            padding: 16px 24px;
+            border-radius: 8px;
+            color: white;
+            font-weight: 500;
+            transform: translateY(100px);
+            opacity: 0;
+            transition: all 0.3s ease;
+            z-index: 2000;
+        }
+
+        .toast.visible {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .toast.success {
+            background: #28a745;
+        }
+
+        .toast.error {
+            background: #dc3545;
+        }
+
+        .toast.info {
+            background: #2196f3;
+        }
+
+        /* Data Preview Table */
+        .data-preview {
+            margin-top: 16px;
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #eee;
+            border-radius: 8px;
+        }
+
+        .data-preview table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+        }
+
+        .data-preview th,
+        .data-preview td {
+            padding: 8px 12px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+
+        .data-preview th {
+            background: #f8f8f8;
+            font-weight: 600;
+            position: sticky;
+            top: 0;
+        }
+
+        .download-btn {
+            margin-top: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📱 QR Code Scanner & Excel Updater</h1>
+
+        <!-- Step 1: Upload Excel -->
+        <div class="card">
+            <div class="step-header">
+                <div class="step-number">1</div>
+                <div class="step-title">UPLOAD EXCEL SHEET</div>
+            </div>
+            
+            <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()">
+                <div class="upload-icon">📄</div>
+                <div class="upload-text">Click to upload .xlsx file</div>
+                <div class="upload-hint">Must include QR Code ID column</div>
+            </div>
+            <input type="file" id="file-input" accept=".xlsx,.xls" onchange="handleFileUpload(event)">
+            
+            <div class="file-info" id="file-info">
+                <strong>✓ File loaded:</strong> <span id="file-name"></span>
+                <br><small><span id="row-count"></span> records found</small>
+            </div>
+
+            <div class="data-preview" id="data-preview" style="display: none;"></div>
+            
+            <button class="btn btn-primary download-btn" id="download-btn" style="display: none;" onclick="downloadExcel()">
+                📥 Download Updated Excel
+            </button>
+        </div>
+
+        <!-- Step 2: Scan QR -->
+        <div class="card">
+            <div class="step-header">
+                <div class="step-number">2</div>
+                <div class="step-title">SCAN QR CODE</div>
+            </div>
+
+            <div class="scanner-container">
+                <div class="scanner-overlay" id="scanner-overlay">
+                    <div class="overlay-message">
+                        <div class="icon">⬆️</div>
+                        <div>Upload an Excel sheet above first</div>
+                        <div style="font-size: 0.9rem; margin-top: 8px; color: #999;">QR scanning will unlock after upload</div>
+                    </div>
+                </div>
+                <div id="qr-reader"></div>
+            </div>
+
+            <div class="scanner-buttons">
+                <button class="btn btn-primary" id="start-scan-btn" onclick="startScanner()" disabled>
+                    📷 Start Scanner
+                </button>
+                <button class="btn btn-secondary" id="stop-scan-btn" onclick="stopScanner()" disabled>
+                    ⏹ Stop Scanner
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for Read/Update -->
+    <div class="modal-overlay" id="modal-overlay">
+        <div class="modal">
+            <div class="modal-header">
+                <div class="modal-title" id="modal-title">QR Code Scanned</div>
+                <button class="modal-close" onclick="closeModal()">×</button>
+            </div>
+            
+            <div class="modal-body" id="modal-body">
+                <!-- Read View -->
+                <div id="read-view">
+                    <div id="data-display"></div>
+                </div>
+
+                <!-- Update Form -->
+                <div class="update-form" id="update-form">
+                    <div id="form-fields"></div>
+                </div>
+            </div>
+
+            <div class="modal-actions" id="modal-actions">
+                <button class="btn btn-read" onclick="showReadView()">📖 Read</button>
+                <button class="btn btn-update" onclick="showUpdateView()">✏️ Update</button>
+            </div>
+
+            <div class="modal-actions" id="update-actions" style="display: none;">
+                <button class="btn btn-secondary" onclick="cancelUpdate()">Cancel</button>
+                <button class="btn btn-update" onclick="saveUpdate()">💾 Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // Global variables
+        let excelData = [];
+        let headers = [];
+        let workbook = null;
+        let html5QrCode = null;
+        let currentQRId = null;
+        let currentRowIndex = null;
+        let qrIdColumn = null;
+
+        // File Upload Handler
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    workbook = XLSX.read(data, { type: 'array' });
+                    
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+                    
+                    if (jsonData.length < 2) {
+                        showToast('Excel file must have headers and at least one data row', 'error');
+                        return;
+                    }
+
+                    headers = jsonData[0];
+                    excelData = jsonData.slice(1).map((row, index) => {
+                        const obj = { _rowIndex: index };
+                        headers.forEach((header, i) => {
+                            obj[header] = row[i] || '';
+                        });
+                        return obj;
+                    });
+
+                    // Find QR Code ID column
+                    qrIdColumn = headers.find(h => 
+                        h.toLowerCase().includes('qr') || 
+                        h.toLowerCase().includes('id') ||
+                        h.toLowerCase().includes('code')
+                    ) || headers[0];
+
+                    // Update UI
+                    document.getElementById('upload-zone').classList.add('has-file');
+                    document.getElementById('file-info').classList.add('visible');
+                    document.getElementById('file-name').textContent = file.name;
+                    document.getElementById('row-count').textContent = excelData.length;
+                    
+                    // Show preview
+                    showDataPreview();
+                    
+                    // Enable scanner
+                    document.getElementById('scanner-overlay').classList.add('hidden');
+                    document.getElementById('start-scan-btn').disabled = false;
+                    document.getElementById('download-btn').style.display = 'block';
+
+                    showToast('Excel file loaded successfully!', 'success');
+                } catch (error) {
+                    console.error(error);
+                    showToast('Error reading Excel file', 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Show data preview table
+        function showDataPreview() {
+            const preview = document.getElementById('data-preview');
+            const displayHeaders = headers.slice(0, 5);
+            const displayData = excelData.slice(0, 5);
+
+            let html = '<table><thead><tr>';
+            displayHeaders.forEach(h => html += `<th>${h}</th>`);
+            if (headers.length > 5) html += '<th>...</th>';
+            html += '</tr></thead><tbody>';
+
+            displayData.forEach(row => {
+                html += '<tr>';
+                displayHeaders.forEach(h => html += `<td>${row[h] || '-'}</td>`);
+                if (headers.length > 5) html += '<td>...</td>';
+                html += '</tr>';
+            });
+
+            if (excelData.length > 5) {
+                html += `<tr><td colspan="${displayHeaders.length + (headers.length > 5 ? 1 : 0)}" style="text-align: center; color: #999;">... and ${excelData.length - 5} more rows</td></tr>`;
+            }
+
+            html += '</tbody></table>';
+            preview.innerHTML = html;
+            preview.style.display = 'block';
+        }
+
+        // QR Scanner Functions
+        function startScanner() {
+            if (!html5QrCode) {
+                html5QrCode = new Html5Qrcode("qr-reader");
+            }
+
+            html5QrCode.start(
+                { facingMode: "environment" },
+                {
+                    fps: 10,
+                    qrbox: { width: 250, height: 250 }
+                },
+                onScanSuccess,
+                onScanFailure
+            ).then(() => {
+                document.getElementById('start-scan-btn').disabled = true;
+                document.getElementById('stop-scan-btn').disabled = false;
+            }).catch(err => {
+                console.error(err);
+                showToast('Could not start camera. Please check permissions.', 'error');
+            });
+        }
+
+        function stopScanner() {
+            if (html5QrCode) {
+                html5QrCode.stop().then(() => {
+                    document.getElementById('start-scan-btn').disabled = false;
+                    document.getElementById('stop-scan-btn').disabled = true;
+                });
+            }
+        }
+
+        function onScanSuccess(decodedText) {
+            // Find matching row
+            const rowIndex = excelData.findIndex(row => {
+                return Object.values(row).some(val => 
+                    String(val).trim() === decodedText.trim()
+                );
+            });
+
+            if (rowIndex !== -1) {
+                currentQRId = decodedText;
+                currentRowIndex = rowIndex;
+                showModal(excelData[rowIndex]);
+                
+                // Pause scanning
+                if (html5QrCode) {
+                    html5QrCode.pause();
+                }
+            } else {
+                showToast(`QR Code "${decodedText}" not found in Excel`, 'error');
+            }
+        }
+
+        function onScanFailure(error) {
+            // Silently ignore scan failures
+        }
+
+        // Modal Functions
+        function showModal(rowData) {
+            document.getElementById('modal-title').textContent = `QR: ${currentQRId}`;
+            
+            // Build read view
+            let readHtml = '';
+            headers.forEach(header => {
+                readHtml += `
+                    <div class="data-row">
+                        <span class="data-label">${header}</span>
+                        <span class="data-value">${rowData[header] || '-'}</span>
+                    </div>
+                `;
+            });
+            document.getElementById('data-display').innerHTML = readHtml;
+
+            // Build update form
+            let formHtml = '';
+            headers.forEach(header => {
+                formHtml += `
+                    <div class="form-group">
+                        <label>${header}</label>
+                        <input type="text" id="field-${header}" value="${rowData[header] || ''}">
+                    </div>
+                `;
+            });
+            document.getElementById('form-fields').innerHTML = formHtml;
+
+            // Show modal
+            document.getElementById('modal-overlay').classList.add('visible');
+            document.getElementById('read-view').style.display = 'block';
+            document.getElementById('update-form').classList.remove('visible');
+            document.getElementById('modal-actions').style.display = 'flex';
+            document.getElementById('update-actions').style.display = 'none';
+        }
+
+        function closeModal() {
+            document.getElementById('modal-overlay').classList.remove('visible');
+            currentQRId = null;
+            currentRowIndex = null;
+            
+            // Resume scanning
+            if (html5QrCode && html5QrCode.getState() === Html5QrcodeScannerState.PAUSED) {
+                html5QrCode.resume();
+            }
+        }
+
+        function showReadView() {
+            document.getElementById('read-view').style.display = 'block';
+            document.getElementById('update-form').classList.remove('visible');
+            document.getElementById('modal-actions').style.display = 'flex';
+            document.getElementById('update-actions').style.display = 'none';
+            document.getElementById('modal-title').textContent = `📖 QR: ${currentQRId}`;
+        }
+
+        function showUpdateView() {
+            document.getElementById('read-view').style.display = 'none';
+            document.getElementById('update-form').classList.add('visible');
+            document.getElementById('modal-actions').style.display = 'none';
+            document.getElementById('update-actions').style.display = 'flex';
+            document.getElementById('modal-title').textContent = `✏️ Update: ${currentQRId}`;
+        }
+
+        function cancelUpdate() {
+            showReadView();
+        }
+
+        function saveUpdate() {
+            // Update data
+            headers.forEach(header => {
+                const input = document.getElementById(`field-${header}`);
+                if (input) {
+                    excelData[currentRowIndex][header] = input.value;
+                }
+            });
+
+            // Update workbook
+            const newData = [headers, ...excelData.map(row => headers.map(h => row[h]))];
+            const newSheet = XLSX.utils.aoa_to_sheet(newData);
+            workbook.Sheets[workbook.SheetNames[0]] = newSheet;
+
+            // Update preview
+            showDataPreview();
+
+            showToast('Record updated successfully!', 'success');
+            closeModal();
+        }
+
+        // Download Excel
+        function downloadExcel() {
+            if (!workbook) {
+                showToast('No data to download', 'error');
+                return;
+            }
+
+            const newData = [headers, ...excelData.map(row => headers.map(h => row[h]))];
+            const newSheet = XLSX.utils.aoa_to_sheet(newData);
+            workbook.Sheets[workbook.SheetNames[0]] = newSheet;
+
+            XLSX.writeFile(workbook, 'updated_data.xlsx');
+            showToast('Excel file downloaded!', 'success');
+        }
+
+        // Toast Notification
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = `toast ${type} visible`;
+            
+            setTimeout(() => {
+                toast.classList.remove('visible');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
